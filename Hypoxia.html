@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hypoxia Supply Chain Simulator</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f4f4f9;
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+        h1 { margin-bottom: 5px; }
+        p { margin-bottom: 20px; color: #666; }
+
+        /* Controls */
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.3s, transform 0.1s;
+        }
+        button:active { transform: scale(0.95); }
+        .btn-normal { background: #4CAF50; color: white; }
+        .btn-hypoxic { background: #2196F3; color: white; }
+        .btn-hypemic { background: #F44336; color: white; }
+        .btn-stagnant { background: #FF9800; color: white; }
+        .btn-histotoxic { background: #9C27B0; color: white; }
+
+        /* Scene Layout */
+        .scene {
+            position: relative;
+            width: 800px;
+            height: 300px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            padding: 20px;
+            overflow: hidden;
+        }
+
+        /* Elements */
+        .warehouse, .house {
+            width: 120px;
+            height: 150px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            position: relative;
+            z-index: 2;
+        }
+        .warehouse {
+            background: #e0e0e0;
+            border: 4px solid #999;
+            border-bottom: none;
+        }
+        .house {
+            background: #b2dfdb; /* Starts healthy */
+            border: 4px solid #00796b;
+            border-bottom: none;
+            transition: background 1s;
+        }
+        .house-roof {
+            position: absolute;
+            top: -60px;
+            width: 0;
+            height: 0;
+            border-left: 65px solid transparent;
+            border-right: 65px solid transparent;
+            border-bottom: 60px solid #00796b;
+        }
+        .label {
+            position: absolute;
+            top: -30px;
+            font-weight: bold;
+            width: 150px;
+            text-align: center;
+        }
+
+        /* The Road */
+        .road {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            width: 100%;
+            height: 40px;
+            background: #555;
+            z-index: 1;
+        }
+        .road-lines {
+            position: absolute;
+            top: 18px;
+            width: 100%;
+            height: 4px;
+            background: repeating-linear-gradient(to right, transparent, transparent 20px, white 20px, white 40px);
+        }
+
+        /* The Truck */
+        .truck {
+            position: absolute;
+            bottom: 20px;
+            left: 140px; /* Starts right after warehouse */
+            width: 80px;
+            height: 50px;
+            background: #ffcc00;
+            border-radius: 5px 15px 5px 5px;
+            border: 2px solid #333;
+            z-index: 3;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: left 2s ease-in-out;
+        }
+        .truck::after { /* Wheels */
+            content: '';
+            position: absolute;
+            bottom: -10px;
+            left: 10px;
+            width: 20px;
+            height: 20px;
+            background: #333;
+            border-radius: 50%;
+            box-shadow: 40px 0 0 #333;
+        }
+
+        /* Cargo */
+        .cargo {
+            width: 30px;
+            height: 30px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+        }
+        .cargo.o2 { background: #2196F3; opacity: 1; content: 'O2'; }
+        .cargo.co { background: #F44336; opacity: 1; content: 'CO'; }
+
+        /* Lock for Histotoxic */
+        .padlock {
+            position: absolute;
+            top: 50px;
+            font-size: 40px;
+            opacity: 0;
+            transition: opacity 0.5s;
+        }
+
+        /* Message Display */
+        #message {
+            margin-top: 20px;
+            font-size: 18px;
+            font-weight: bold;
+            height: 30px;
+        }
+
+    </style>
+</head>
+<body>
+
+    <h1>The Hypoxia Supply Chain</h1>
+    <p>Watch how the oxygen delivery system fails in the four types of hypoxia.</p>
+
+    <div class="controls">
+        <button class="btn-normal" onclick="runScenario('normal')">Normal Breathing</button>
+        <button class="btn-hypoxic" onclick="runScenario('hypoxic')">Hypoxic (Altitude)</button>
+        <button class="btn-hypemic" onclick="runScenario('hypemic')">Hypemic (CO Poisoning)</button>
+        <button class="btn-stagnant" onclick="runScenario('stagnant')">Stagnant (G-Forces)</button>
+        <button class="btn-histotoxic" onclick="runScenario('histotoxic')">Histotoxic (Alcohol)</button>
+    </div>
+
+    <div class="scene">
+        <div class="warehouse">
+            <div class="label" id="warehouse-label">Lungs (Air)</div>
+        </div>
+        
+        <div class="road">
+            <div class="road-lines"></div>
+        </div>
+
+        <div class="truck" id="truck">
+            <div class="cargo" id="cargo">O2</div>
+        </div>
+
+        <div class="house" id="house">
+            <div class="house-roof"></div>
+            <div class="label">Brain Cells</div>
+            <div class="padlock" id="padlock">🔒</div>
+        </div>
+    </div>
+
+    <div id="message">Select a scenario to begin.</div>
+
+    <script>
+        const truck = document.getElementById('truck');
+        const cargo = document.getElementById('cargo');
+        const house = document.getElementById('house');
+        const padlock = document.getElementById('padlock');
+        const message = document.getElementById('message');
+
+        function resetScene() {
+            // Instantly move truck back and reset visuals
+            truck.style.transition = 'none';
+            truck.style.left = '140px';
+            cargo.className = 'cargo';
+            cargo.innerHTML = '';
+            house.style.background = '#b2dfdb'; // Healthy Green-ish
+            padlock.style.opacity = '0';
+            
+            // Force browser to register the reset before animating again
+            void truck.offsetWidth; 
+            truck.style.transition = 'left 2s ease-in-out';
+        }
+
+        function runScenario(type) {
+            resetScene();
+
+            if (type === 'normal') {
+                message.innerText = "Normal: Oxygen loaded. Truck arrives. Brain is healthy.";
+                cargo.className = 'cargo o2';
+                cargo.innerHTML = 'O2';
+                truck.style.left = '580px'; // Drive to house
+                
+                setTimeout(() => {
+                    house.style.background = '#4CAF50'; // Bright Green
+                    cargo.style.opacity = '0'; // Package delivered
+                }, 2000);
+            } 
+            
+            else if (type === 'hypoxic') {
+                message.innerText = "Hypoxic: Air is thin! Truck drives empty. Brain starves.";
+                cargo.className = 'cargo'; // No cargo
+                truck.style.left = '580px'; 
+                
+                setTimeout(() => {
+                    house.style.background = '#9E9E9E'; // Gray (Hypoxic)
+                }, 2000);
+            }
+
+            else if (type === 'hypemic') {
+                message.innerText = "Hypemic: Carbon Monoxide hijacked the truck! Brain starves.";
+                cargo.className = 'cargo co';
+                cargo.innerHTML = 'CO';
+                truck.style.left = '580px'; 
+                
+                setTimeout(() => {
+                    house.style.background = '#9E9E9E'; // Gray
+                }, 2000);
+            }
+
+            else if (type === 'stagnant') {
+                message.innerText = "Stagnant: High G-Forces! Truck gets stuck in traffic. Brain starves.";
+                cargo.className = 'cargo o2';
+                cargo.innerHTML = 'O2';
+                truck.style.left = '350px'; // Stops in the middle
+                
+                setTimeout(() => {
+                    house.style.background = '#9E9E9E'; // Gray
+                }, 2000);
+            }
+
+            else if (type === 'histotoxic') {
+                message.innerText = "Histotoxic: Alcohol locked the cells! Oxygen arrives but can't be used.";
+                cargo.className = 'cargo o2';
+                cargo.innerHTML = 'O2';
+                truck.style.left = '580px'; 
+                
+                setTimeout(() => {
+                    padlock.style.opacity = '1'; // Door is locked
+                    house.style.background = '#9E9E9E'; // Gray
+                }, 2000);
+            }
+        }
+    </script>
+</body>
+</html>
